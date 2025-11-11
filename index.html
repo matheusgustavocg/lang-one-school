@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>One School - App de Monitoramento Inteligente (V3)</title>
+    
+<script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* Definindo as Cores Institucionais como variáveis CSS para uso no Tailwind */
+        :root {
+            --color-primary-blue: #0050B3; /* Azul Principal da Marca */
+            --color-secondary-red: #E32A2D; /* Vermelho/Laranja de Destaque */
+            --color-background-dark: #121212;
+            --color-surface-dark: #1e1e1e;
+        }
+
+        /* Estilos personalizados com as cores da One School */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--color-background-dark);
+            color: #E0E0E0;
+        }
+        .profile-card, .nav-button, .action-button {
+            transition: transform 0.3s, box-shadow 0.3s, background-color 0.3s;
+        }
+        .profile-card:hover {
+            transform: scale(1.03);
+            box-shadow: 0 10px 25px rgba(0, 80, 179, 0.5); /* Sombra Azul para destaque */
+        }
+        .ai-badge {
+            /* Gradiente usando as cores da marca para o badge IA */
+            background: linear-gradient(90deg, var(--color-primary-blue), var(--color-secondary-red));
+            color: #FFFFFF;
+        }
+        .dashboard-header {
+            border-bottom: 2px solid #282828;
+        }
+        /* Aplicação das cores da marca em elementos-chave */
+        .border-brand-primary { border-color: var(--color-primary-blue); }
+        .bg-brand-primary { background-color: var(--color-primary-blue); }
+        .hover\:bg-brand-primary\:darker:hover { background-color: #003a80; } /* Cor um pouco mais escura */
+        .text-brand-primary { color: var(--color-primary-blue); }
+        
+        .bg-brand-secondary { background-color: var(--color-secondary-red); }
+        .hover\:bg-brand-secondary\:darker:hover { background-color: #b52023; } /* Cor um pouco mais escura */
+        .border-brand-secondary { border-color: var(--color-secondary-red); }
+        .text-brand-secondary { color: var(--color-secondary-red); }
+
+        /* Estilos para o chatbot */
+        .chatbot-container {
+            height: 300px;
+            max-height: 300px;
+            overflow-y: auto;
+            background-color: var(--color-surface-dark);
+            border-radius: 0.5rem;
+            padding: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+        }
+        .chat-message-bot {
+            background-color: #2a3c5a; /* Tom escuro de azul para o Fufy */
+            color: #FFFFFF;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            max-width: 80%;
+            align-self: flex-start;
+        }
+        .chat-message-user {
+            background-color: var(--color-primary-blue); /* Azul primário para o usuário */
+            color: #FFFFFF;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            max-width: 80%;
+            align-self: flex-end;
+        }
+        .game-card:hover {
+            opacity: 0.9;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 15px rgba(227, 42, 45, 0.3); /* Sombra Vermelha para destaque */
+        }
+        .nav-link {
+            cursor: pointer;
+            @apply text-gray-400 hover:text-brand-primary transition;
+        }
+
+        /* Classes Tailwind customizadas para as cores da marca */
+        .bg-primary-brand { background-color: var(--color-primary-blue); }
+        .hover\:bg-primary-brand:hover { background-color: #003a80; }
+        .text-secondary-brand { color: var(--color-secondary-red); }
+        .border-primary-brand { border-color: var(--color-primary-blue); }
+        .border-secondary-brand { border-color: var(--color-secondary-red); }
+    </style>
+</head>
+<body class="min-h-screen p-4 md:p-10 flex items-start justify-center">
+
+    <div id="app-container" class="w-full max-w-6xl">
+        
+        
+
+<script>
+            let currentView = 'login'; // 'login', 'parent', 'student', 'parent-teacher-details', 'student-task-details', 'student-game-start', 'student-feedback'
+
+            function switchView(viewName) {
+                currentView = viewName;
+                renderView();
+                // Scroll chatbot to bottom on view switch
+                if (viewName === 'parent' || viewName === 'parent-teacher-details') {
+                    setTimeout(() => {
+                        const chatContainer = document.getElementById('chatbot-messages');
+                        if (chatContainer) chatContainer.scrollTop = chatContainer.scrollHeight;
+                    }, 100);
+                }
+            }
+
+            // Função para renderizar a view correta
+            function renderView() {
+                document.querySelectorAll('.app-view').forEach(view => view.classList.add('hidden'));
+                document.getElementById(currentView + '-view').classList.remove('hidden');
+            }
+
+            // Função para adicionar mensagem ao chatbot Fufy
+            function addMessage(sender, message) {
+                const chatContainer = document.getElementById('chatbot-messages');
+                const messageDiv = document.createElement('div');
+                messageDiv.classList.add('flex', sender === 'user' ? 'justify-end' : 'justify-start');
+                messageDiv.innerHTML = `<p class="${sender === 'user' ? 'chat-message-user' : 'chat-message-bot'} text-sm">${message}</p>`;
+                chatContainer.appendChild(messageDiv);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+            }
+
+            // Simulação da interação com Fufy para agendamento
+            let fufyState = 0; // 0: initial, 1: asked for prof, 2: offered times
+
+            function sendFufyMessage() {
+                const input = document.getElementById('fufy-input');
+                const message = input.value.trim();
+                if (!message) return;
+
+                addMessage('user', message);
+                input.value = '';
+
+                if (fufyState === 0 && message.toLowerCase().includes('agendar reunião')) {
+                    setTimeout(() => {
+                        addMessage('bot', 'Com quem você gostaria de agendar uma reunião? (Ex: "Professora de História")');
+                        fufyState = 1;
+                    }, 1000);
+                } else if (fufyState === 1 && message.toLowerCase().includes('história')) {
+                    setTimeout(() => {
+                        addMessage('bot', 'Entendido! A Professora Ana Paula (História) tem horários disponíveis: **Amanhã, 10:00h** e **Amanhã, 14:30h**. Qual você prefere?');
+                        fufyState = 2;
+                    }, 1000);
+                } else if (fufyState === 2 && (message.toLowerCase().includes('10:00') || message.toLowerCase().includes('14:30'))) {
+                    setTimeout(() => {
+                        addMessage('bot', `Perfeito! Reunião agendada com a Professora Ana Paula para ${message}. Você pode ver os detalhes na seção "Meus Agendamentos".`);
+                        fufyState = 0; // Reset
+                    }, 1000);
+                } else {
+                    setTimeout(() => {
+                        addMessage('bot', 'Desculpe, não entendi. Tente perguntar sobre o "resumo do dia" ou "agendar reunião".');
+                    }, 1000);
+                }
+            }
+
+            // Inicializa a view no carregamento
+            window.onload = function() {
+                renderView();
+            };
+        </script>
+
+        
+
+<div id="login-view" class="app-view flex flex-col items-center justify-center min-h-[80vh]">
+            <!-- LOGO NA TELA DE LOGIN -->
+            <img src="https://www.oneschool.org.br/uploadAddress/logo-One-School[26].png" alt="Logo One School - Open to New Experiences" class="h-16 md:h-24 mb-10 w-auto">
+
+            <h1 class="text-4xl md:text-5xl font-extrabold mb-4 text-center">
+                <span class="text-white">Bem-vindo(a) ao App</span>
+            </h1>
+            <p class="text-lg mb-12 text-gray-400 text-center">Selecione seu perfil para acessar a jornada de aprendizado inteligente.</p>
+
+            <div class="flex flex-col md:flex-row gap-8 w-full max-w-4xl justify-center">
+
+                
+
+<div onclick="switchView('parent')" class="profile-card cursor-pointer bg-gray-800 p-8 rounded-xl w-full md:w-1/2 flex flex-col items-center shadow-2xl border border-primary-brand/20 hover:border-primary-brand">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-brand-primary mb-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 3c1.38 0 2.5 1.12 2.5 2.5S13.38 10 12 10 9.5 8.88 9.5 7.5 10.62 5 12 5zm0 14.2c-2.5 0-4.71-1.28-6-3.22.03-1.99 4-3.08 6-3.08 1.99 0 5.97 1.09 6 3.08-1.29 1.94-3.5 3.22-6 3.22z"/></svg>
+                    <h2 class="text-2xl font-bold mb-2 text-white">Pais / Responsáveis</h2>
+                    <p class="text-gray-400 text-center">Monitoramento, Agendamento e Comunicação com `Fufy`.</p>
+                </div>
+
+                
+
+<div onclick="switchView('student')" class="profile-card cursor-pointer bg-gray-800 p-8 rounded-xl w-full md:w-1/2 flex flex-col items-center shadow-2xl border border-secondary-brand/20 hover:border-secondary-brand">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-brand-secondary mb-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+                    <h2 class="text-2xl font-bold mb-2 text-white">Aluno(a)</h2>
+                    <p class="text-gray-400 text-center">Engajamento, Gamificação e Tarefas Interativas.</p>
+                </div>
+            </div>
+        </div>
+
+        
+
+<div id="parent-view" class="app-view hidden">
+            <header class="dashboard-header py-4 mb-8 flex justify-between items-center">
+                <div class="flex items-center">
+                    <!-- LOGO NO HEADER - REDUZIDO -->
+                    <img src="https://www.oneschool.org.br/uploadAddress/logo-One-School[26].png" alt="Logo One School" class="h-10 w-auto mr-4">
+                    <h1 class="text-3xl font-bold text-white">Dashboard do Responsável</h1>
+                </div>
+                <button onclick="switchView('login')" class="nav-link">Sair / Trocar Perfil</button>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+                
+
+<div class="lg:col-span-2 space-y-8">
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg border-l-4 border-primary-brand">
+                        <div class="flex items-center mb-3">
+                            <h2 class="text-xl font-semibold text-white">Diário de Classe Inteligente</h2>
+                            <span class="ai-badge text-xs font-bold px-2 py-0.5 rounded-full ml-3">IA-Powered</span>
+                        </div>
+                        <p class="text-gray-300 font-medium mb-3">Resumo Automático do Dia (1º Ano B):</p>
+                        <blockquote class="border-l-4 border-gray-600 pl-4 text-gray-400 italic bg-gray-900 p-4 rounded-lg">
+                            "Hoje, 05/Novembro, na turma do Gabriel, o conteúdo principal em Português foi **Interpretação de Contos Clássicos** e em Matemática, introduzimos **Sistemas de Medidas (Volume)**. A atividade chave foi a criação de um mini-livro. O dever de casa é completar a folha de exercícios de volume, com entrega na segunda-feira. A IA sugere reforço no conceito de volume."
+                        </blockquote>
+                        <a href="#" class="text-sm text-brand-primary hover:text-blue-400 mt-4 block">Ver cronograma completo e histórico</a>
+                    </div>
+
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg">
+                        <h2 class="text-xl font-semibold text-white mb-4">Notas e Frequência</h2>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                            <div><p class="text-3xl font-extrabold text-green-400">8.7</p><p class="text-gray-400">Média Geral</p></div>
+                            <div><p class="text-3xl font-extrabold text-red-400">92%</p><p class="text-gray-400">Frequência</p></div>
+                            <div><p class="text-3xl font-extrabold text-yellow-400">4</p><p class="text-gray-400">Tarefas Pendentes</p></div>
+                            <div><p class="text-3xl font-extrabold text-white">45 dias</p><p class="text-gray-400">Próximas Férias</p></div>
+                        </div>
+                    </div>
+
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg">
+                        <h2 class="text-xl font-semibold text-white mb-4">Meus Agendamentos</h2>
+                        <ul class="space-y-3">
+                            <li class="flex justify-between items-center text-gray-300 p-2 bg-gray-700 rounded-md">
+                                <span>Prof. Ana Paula (História) - Amanhã, 14:30h</span>
+                                <button class="text-red-400 hover:text-red-300 text-sm">Cancelar</button>
+                            </li>
+                            <li class="flex justify-between items-center text-gray-300 p-2 bg-gray-700 rounded-md">
+                                <span>Profa. Carla Mendes (Português) - 10/11, 10:00h</span>
+                                <button class="text-red-400 hover:text-red-300 text-sm">Cancelar</button>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+
+                
+
+<div class="lg:col-span-1 space-y-8">
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg border-t-4 border-secondary-brand">
+                        <h2 class="text-xl font-semibold text-white mb-4 flex items-center">
+                            <img src="https://api.iconify.design/game-icons/robot-leg.svg?color=%230050B3" class="h-6 w-6 mr-2" />
+                            Fufy, seu Assistente IA
+                        </h2>
+                        
+                        <div id="chatbot-messages" class="chatbot-container mb-3 flex flex-col space-y-3">
+                            <div class="flex justify-start"><p class="chat-message-bot text-sm">Olá! Eu sou o Fufy, seu assistente IA na One School. Como posso te ajudar hoje? (Ex: "Resumo de hoje" ou "Agendar reunião")</p></div>
+                        </div>
+
+                        <div class="flex gap-2">
+                            <input id="fufy-input" type="text" placeholder="Converse com o Fufy..." class="w-full p-2 rounded bg-gray-700 text-white border border-gray-600 focus:border-primary-brand outline-none" onkeyup="event.key === 'Enter' && sendFufyMessage()">
+                            <button onclick="sendFufyMessage()" class="bg-brand-primary hover:bg-primary-brand text-white font-bold py-2 px-4 rounded-lg transition shadow-md">
+                                Enviar
+                            </button>
+                        </div>
+                        <button onclick="switchView('parent-teacher-details')" class="w-full mt-4 bg-brand-secondary hover:bg-secondary-brand text-white font-bold py-2 rounded-lg transition shadow-md">
+                            Ver Professores
+                        </button>
+                    </div>
+
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg">
+                        <h2 class="text-xl font-semibold text-white mb-4">Alertas e Pagamentos</h2>
+                        <ul class="space-y-3">
+                            <li class="flex items-center text-yellow-400"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2V8h2v4z"/></svg>Mensalidade (Nov) vence em 15/11.</li>
+                            <li class="flex items-center text-blue-400"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 mr-2" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z"/></svg>Feira de Ciências: 20/11. Não esqueça do projeto!</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        
+
+<div id="parent-teacher-details-view" class="app-view hidden">
+            <header class="dashboard-header py-4 mb-8 flex justify-between items-center">
+                <div class="flex items-center">
+                    <!-- LOGO NO HEADER - REDUZIDO -->
+                    <img src="https://www.oneschool.org.br/uploadAddress/logo-One-School[26].png" alt="Logo One School" class="h-10 w-auto mr-4">
+                    <h1 class="text-3xl font-bold text-white">Detalhes do Professor</h1>
+                </div>
+                <button onclick="switchView('parent')" class="nav-link">Voltar para o Dashboard</button>
+            </header>
+
+            <div class="bg-gray-800 p-8 rounded-xl shadow-lg border-l-4 border-primary-brand max-w-2xl mx-auto">
+                <div class="flex items-center mb-6">
+                    <img src="https://via.placeholder.com/100" alt="Foto do Professor" class="rounded-full w-24 h-24 object-cover mr-6 border-2 border-primary-brand">
+                    <div>
+                        <h2 class="text-3xl font-bold text-white">Professora Ana Paula</h2>
+                        <p class="text-lg text-gray-400">Disciplina: História</p>
+                        <p class="text-md text-gray-500">Turmas: 1º Ano B, 2º Ano C</p>
+                    </div>
+                </div>
+
+                <p class="text-gray-300 mb-6">"Olá, sou a Profa. Ana Paula. Adoro ensinar história de forma dinâmica e fazer com que os alunos se conectem com o passado. Estou à disposição para conversarmos sobre o desempenho do seu filho."</p>
+                
+                <h3 class="text-xl font-semibold text-white mb-4">Próximos Horários Disponíveis</h3>
+                <div class="flex flex-wrap gap-4 mb-8">
+                    <span class="bg-brand-primary text-white px-4 py-2 rounded-lg cursor-pointer hover:bg-primary-brand">Amanhã, 10:00h</span>
+                    <span class="bg-brand-primary text-white px-4 py-2 rounded-lg cursor-pointer hover:bg-primary-brand">Amanhã, 14:30h</span>
+                    <span class="bg-gray-700 text-gray-400 px-4 py-2 rounded-lg">15/11, 09:00h (Indisponível)</span>
+                </div>
+
+                <button class="w-full bg-brand-secondary hover:bg-secondary-brand text-white font-bold py-3 rounded-lg text-lg action-button" onclick="alert('Agendamento com a Profa. Ana Paula solicitado! Fufy enviará a confirmação.'); switchView('parent');">
+                    Agendar Reunião com Profa. Ana Paula
+                </button>
+            </div>
+        </div>
+
+
+        
+
+<div id="student-view" class="app-view hidden">
+            <header class="dashboard-header py-4 mb-8 flex justify-between items-center">
+                <div class="flex items-center">
+                    <!-- LOGO NO HEADER - REDUZIDO -->
+                    <img src="https://www.oneschool.org.br/uploadAddress/logo-One-School[26].png" alt="Logo One School" class="h-10 w-auto mr-4">
+                    <h1 class="text-3xl font-bold text-white">Dashboard do Aluno(a)</h1>
+                </div>
+                <button onclick="switchView('login')" class="nav-link">Sair / Trocar Perfil</button>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                
+                
+
+<div class="lg:col-span-1 space-y-8">
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg border-l-4 border-secondary-brand">
+                        <h2 class="text-xl font-semibold text-white mb-4">Minhas Tarefas (Lembretes IA)</h2>
+                        <ul class="space-y-4">
+                            
+
+<li class="flex justify-between items-center p-3 bg-red-900/40 rounded-lg">
+                                <div>
+                                    <p class="text-white font-medium">Redação Final: Ensaio sobre o Livro</p>
+                                    <p class="text-sm text-red-300">Data Limite: Hoje! (IA te lembrou novamente!)</p>
+                                </div>
+                                <button onclick="switchView('student-task-details')" class="text-sm bg-brand-secondary hover:bg-secondary-brand px-3 py-1 rounded">Ver e Enviar</button>
+                            </li>
+                            
+                            <li class="flex justify-between items-center p-3 bg-gray-700 rounded-lg">
+                                <div>
+                                    <p class="text-white font-medium">Geografia: Mapa de Países (África)</p>
+                                    <p class="text-sm text-gray-400">Data Limite: 12/11 (3 dias restantes)</p>
+                                </div>
+                                <button onclick="switchView('student-task-details')" class="text-sm bg-brand-secondary hover:bg-secondary-brand px-3 py-1 rounded">Ver Detalhes</button>
+                            </li>
+                        </ul>
+                    </div>
+                    
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg">
+                        <h2 class="text-xl font-semibold text-white mb-4">Seu Progresso no Ano</h2>
+                        <div class="w-full bg-gray-700 rounded-full h-4 mb-2">
+                            <div class="bg-brand-secondary h-4 rounded-full" style="width: 70%"></div>
+                        </div>
+                        <p class="text-sm text-gray-400">70% do ano letivo concluído. Falta pouco!</p>
+                        <a href="#" class="text-sm text-brand-primary hover:text-blue-400 mt-4 block">Ver cronograma detalhado</a>
+                    </div>
+
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg border-l-4 border-yellow-500">
+                        <h2 class="text-xl font-semibold text-white mb-4">Feedback Recente</h2>
+                        <ul class="space-y-3">
+                            <li class="text-gray-300">
+                                <span class="text-yellow-400 font-bold mr-2">⭐ ⭐ ⭐ ⭐</span>
+                                <span class="text-white">Ótimo em "Frações"!</span>
+                                <span class="text-sm text-gray-500 block"> - Atividade de Matemática 03/11</span>
+                            </li>
+                            <li class="text-gray-300">
+                                <span class="text-red-400 font-bold mr-2">❌</span>
+                                <span class="text-white">Revisar "Revolução Francesa".</span>
+                                <span class="text-sm text-gray-500 block"> - Quiz de História 01/11</span>
+                            </li>
+                            <li><button onclick="switchView('student-feedback')" class="text-sm text-brand-primary hover:text-blue-400 mt-2">Ver todo o feedback</button></li>
+                        </ul>
+                    </div>
+                </div>
+
+                
+
+<div class="lg:col-span-2 space-y-8">
+                    
+
+<div class="bg-gray-800 p-6 rounded-xl shadow-lg border-t-4 border-primary-brand">
+                        <div class="flex items-center mb-4">
+                            <h2 class="text-2xl font-bold text-white">Reforço Gamificado</h2>
+                            <span class="ai-badge text-xs font-bold px-2 py-0.5 rounded-full ml-3">Recomendação IA</span>
+                        </div>
+                        <p class="text-gray-400 mb-6">A IA identificou que você viu 'Volume' em Matemática hoje e sugere estes jogos para reforço.</p>
+
+                        
+
+<div class="grid grid-cols-2 md:grid-cols-3 gap-4">
+                            
+                            
+
+<div onclick="switchView('student-game-start')" class="game-card bg-gray-900 p-4 rounded-xl cursor-pointer shadow-lg transition duration-300">
+                                <p class="text-xl text-secondary-brand mb-1">📐</p>
+                                <h3 class="text-white font-medium">Aventuras do Volume</h3>
+                                <p class="text-xs text-gray-400">Matemática - Reforço em Medidas.</p>
+                                <button class="mt-2 text-sm bg-brand-secondary hover:bg-secondary-brand text-white w-full py-1 rounded">Jogar</button>
+                            </div>
+
+                            
+
+<div onclick="switchView('student-game-start')" class="game-card bg-gray-900 p-4 rounded-xl cursor-pointer shadow-lg transition duration-300">
+                                <p class="text-xl text-green-400 mb-1">🌎</p>
+                                <h3 class="text-white font-medium">Quiz da África</h3>
+                                <p class="text-xs text-gray-400">Geografia - Preparação para o mapa.</p>
+                                <button class="mt-2 text-sm bg-brand-primary hover:bg-primary-brand text-white w-full py-1 rounded">Jogar</button>
+                            </div>
+
+                            
+
+<div onclick="switchView('student-game-start')" class="game-card bg-gray-900 p-4 rounded-xl cursor-pointer shadow-lg transition duration-300">
+                                <p class="text-xl text-yellow-400 mb-1">📚</p>
+                                <h3 class="text-white font-medium">Detetive de Histórias</h3>
+                                <p class="text-xs text-gray-400">Português - Interpretação textual.</p>
+                                <button class="mt-2 text-sm bg-brand-primary hover:bg-primary-brand text-white w-full py-1 rounded">Jogar</button>
+                            </div>
+
+                            
+
+<div onclick="switchView('student-game-start')" class="game-card bg-gray-900 p-4 rounded-xl cursor-pointer shadow-lg transition duration-300">
+                                <p class="text-xl text-blue-400 mb-1">🔬</p>
+                                <h3 class="text-white font-medium">Experimentos Químicos</h3>
+                                <p class="text-xs text-gray-400">Ciências - Revisão de Misturas.</p>
+                                <button class="mt-2 text-sm bg-brand-primary hover:bg-primary-brand text-white w-full py-1 rounded">Jogar</button>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        
+
+<div id="student-task-details-view" class="app-view hidden">
+            <header class="dashboard-header py-4 mb-8 flex justify-between items-center">
+                <div class="flex items-center">
+                    <!-- LOGO NO HEADER - REDUZIDO -->
+                    <img src="https://www.oneschool.org.br/uploadAddress/logo-One-School[26].png" alt="Logo One School" class="h-10 w-auto mr-4">
+                    <h1 class="text-3xl font-bold text-white">Detalhes da Tarefa</h1>
+                </div>
+                <button onclick="switchView('student')" class="nav-link">Voltar para o Dashboard</button>
+            </header>
+
+            <div class="bg-gray-800 p-8 rounded-xl shadow-lg border-l-4 border-secondary-brand max-w-2xl mx-auto">
+                <h2 class="text-3xl font-bold text-white mb-4">Redação Final: Ensaio sobre o Livro</h2>
+                <p class="text-lg text-gray-400 mb-2">Disciplina: Português</p>
+                <p class="text-md text-red-400 font-bold mb-6">Data Limite: Hoje! (06/11/2023)</p>
+
+                <div class="prose prose-invert text-gray-300 mb-6">
+                    <p>Escreva um ensaio crítico de no mínimo 500 palavras sobre o livro "Dom Casmurro". Seu ensaio deve abordar os seguintes pontos:</p>
+                    <ul class="list-disc ml-6">
+                        <li>Análise dos personagens principais (Bentinho, Capitu, Escobar).</li>
+                        <li>O tema da dúvida e ciúme na narrativa.</li>
+                        <li>Sua opinião sobre a inocência ou culpa de Capitu.</li>
+                        <li>Apresente argumentos claros e use citações do livro para sustentar suas ideias.</li>
+                    </ul>
+                    <p class="mt-4">Professora: Carla Mendes</p>
+                </div>
+
+                <h3 class="text-xl font-semibold text-white mb-4">Submissão</h3>
+                <input type="file" class="w-full p-3 rounded bg-gray-700 text-white border border-gray-600 mb-4">
+                <textarea placeholder="Adicione comentários (opcional)..." class="w-full p-3 rounded bg-gray-700 text-white border border-gray-600 h-24 mb-6"></textarea>
+
+                <button class="w-full bg-brand-secondary hover:bg-secondary-brand text-white font-bold py-3 rounded-lg text-lg action-button" onclick="alert('Tarefa enviada com sucesso!'); switchView('student');">
+                    Enviar Tarefa
+                </button>
+            </div>
+        </div>
+
+        
+
+<div id="student-game-start-view" class="app-view hidden">
+            <header class="dashboard-header py-4 mb-8 flex justify-between items-center">
+                <div class="flex items-center">
+                    <!-- LOGO NO HEADER - REDUZIDO -->
+                    <img src="https://www.oneschool.org.br/uploadAddress/logo-One-School[26].png alt="Logo One School" class="h-10 w-auto mr-4">
+                    <h1 class="text-3xl font-bold text-white">Início do Jogo</h1>
+                </div>
+                <button onclick="switchView('student')" class="nav-link">Voltar para os Jogos</button>
+            </header>
+
+            <div class="bg-gray-800 p-8 rounded-xl shadow-lg border-l-4 border-primary-brand max-w-2xl mx-auto text-center">
+                <p class="text-5xl text-secondary-brand mb-6">📐</p>
+                <h2 class="text-4xl font-extrabold text-white mb-4">Aventuras do Volume</h2>
+                <p class="text-lg text-gray-400 mb-6">Prepare-se para explorar o mundo das medidas e formas! Resolva desafios e ganhe pontos para subir de nível.</p>
+                
+                <p class="text-yellow-400 font-semibold mb-8">Nível de dificuldade: Básico (Recomendado pela IA)</p>
+
+                <button class="w-full bg-brand-secondary hover:bg-secondary-brand text-white font-bold py-4 rounded-lg text-xl action-button" onclick="alert('Iniciando Jogo: Aventuras do Volume!'); switchView('student');">
+                    Iniciar Jogo
+                </button>
+            </div>
+        </div>
+
+        
+
+<div id="student-feedback-view" class="app-view hidden">
+            <header class="dashboard-header py-4 mb-8 flex justify-between items-center">
+                <div class="flex items-center">
+                    <!-- LOGO NO HEADER - REDUZIDO -->
+                    <img src="https://www.oneschool.org.br/uploadAddress/logo-One-School[26].png" alt="Logo One School" class="h-10 w-auto mr-4">
+                    <h1 class="text-3xl font-bold text-white">Meu Feedback Detalhado</h1>
+                </div>
+                <button onclick="switchView('student')" class="nav-link">Voltar para o Dashboard</button>
+            </header>
+
+            <div class="bg-gray-800 p-8 rounded-xl shadow-lg border-l-4 border-yellow-500 max-w-3xl mx-auto">
+                <h2 class="text-2xl font-bold text-white mb-6">Histórico Completo de Feedback</h2>
+
+                <div class="space-y-6">
+                    <div class="p-4 bg-gray-700 rounded-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-xl font-semibold text-white">Atividade: Frações e Proporções</h3>
+                            <span class="text-yellow-400 font-bold text-2xl">⭐ ⭐ ⭐ ⭐</span>
+                        </div>
+                        <p class="text-gray-300 mb-2">Comentário do Professor: "Excelente trabalho na resolução dos problemas de frações! Seu raciocínio está muito claro."</p>
+                        <p class="text-sm text-gray-500">Disciplina: Matemática | Data: 03/11/2023</p>
+                        <p class="text-sm text-brand-primary mt-2">Sugestão IA: Tente o jogo "Mestre das Frações" para desafios mais avançados!</p>
+                    </div>
+
+                    <div class="p-4 bg-gray-700 rounded-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-xl font-semibold text-white">Quiz de História: Revolução Francesa</h3>
+                            <span class="text-red-400 font-bold text-2xl">❌</span>
+                        </div>
+                        <p class="text-gray-300 mb-2">Comentário do Professor: "É importante revisar os principais eventos e figuras da Revolução Francesa. Foco nas datas e causas."</p>
+                        <p class="text-sm text-gray-500">Disciplina: História | Data: 01/11/2023</p>
+                        <p class="text-sm text-brand-secondary mt-2">Sugestão IA: O jogo "Viagem no Tempo: Revolução Francesa" pode te ajudar a fixar o conteúdo de forma divertida!</p>
+                    </div>
+
+                    <div class="p-4 bg-gray-700 rounded-lg">
+                        <div class="flex justify-between items-center mb-2">
+                            <h3 class="text-xl font-semibold text-white">Trabalho: Ecossistemas Brasileiros</h3>
+                            <span class="text-green-400 font-bold text-2xl">⭐ ⭐ ⭐ ⭐ ⭐</span>
+                        </div>
+                        <p class="text-gray-300 mb-2">Comentário do Professor: "Parabéns pelo trabalho completo e bem pesquisado sobre os biomas brasileiros!"</p>
+                        <p class="text-sm text-gray-500">Disciplina: Ciências | Data: 28/10/2023</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+</body>
+</html>
